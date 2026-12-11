@@ -66,6 +66,43 @@
     return genMult();
   }
 
+  /* ---------- radicals: simplify sqrt(n), incl. negatives (i) ---------- */
+  var SQFREE = [2, 3, 5, 6, 7, 10, 11];
+  function fmtRad(a, im, b) { return (a > 1 || (b === 1 && !im) ? String(a) : '') + (im ? 'i' : '') + (b > 1 ? '\u221A' + b : ''); }
+  function genRad() {
+    var neg = Math.random() < 0.4, a, b;
+    if (Math.random() < 0.2) { b = 1; a = neg ? rnd(1, 12) : rnd(2, 12); }   // perfect squares: 4, 5i, i ...
+    else { b = SQFREE[rnd(0, SQFREE.length - 1)]; a = rnd(2, 8); }          // 2\u221A2, 3i\u221A5 ...
+    var n = a * a * b;
+    return { kind: 'rad', html: '<div class="big">' + S((neg ? '\u2212' : '') + n) + '<span class="op">=</span>?</div>',
+      text: '\u221A(' + (neg ? '-' : '') + n + ')', labels: ['Answer'], answers: [fmtRad(a, neg, b)] };
+  }
+  // accepts 2sqrt2, 2\u221A2, 2sqrt(2), 3i, i\u221A5, 2i\u221A5, 2\u221A5i ...
+  function parseRad(raw) {
+    var s = String(raw == null ? '' : raw).toLowerCase().replace(/[\s*()\u00B7]/g, '').replace(/\u221A/g, 'sqrt');
+    var m = /^(\d+)?(i)?(?:sqrt(\d+))?(i)?$/.exec(s);
+    if (!s || !m || (m[2] && m[4])) return null;
+    return { a: m[1] ? parseInt(m[1], 10) : 1, im: !!(m[2] || m[4]), b: m[3] ? parseInt(m[3], 10) : 1 };
+  }
+  function checkRad(input, answer) {
+    var p = parseRad(input), a = parseRad(answer);
+    if (!p) return { ok: false, hint: 'Type like 2sqrt2, 3i or 2i\u221A5 (the \u221A and i buttons help).' };
+    if (p.im !== a.im || p.a * p.a * p.b !== a.a * a.a * a.b) return { ok: false };
+    if (p.a === a.a && p.b === a.b) return { ok: true };
+    return { ok: false, hint: 'Right value, but simplify all the way!' };
+  }
+
+  var GEN = { mult: genMult, frac: genFrac, rad: genRad };
+  function batch(gen, n) {   // n questions, no repeats
+    var out = [];
+    for (var i = 0; i < n; i++) {
+      var it;
+      for (var t = 0; t < 40; t++) { it = gen(); if (!out.some(function (x) { return x.text === it.text; })) break; }
+      out.push(it);
+    }
+    return out;
+  }
+
   /* ---------- limits bank (5 sets of 20, see limits.js) ---------- */
   var SETS = window.LIMIT_SETS;
   function limItem(set, i) {
@@ -74,7 +111,7 @@
   }
 
   /* ---------- state ---------- */
-  var SECTIONS = { mult: 'Multiplication', frac: 'Fractions', lim: 'Limits' };
+  var SECTIONS = { mult: 'Multiplication', frac: 'Fractions', rad: 'Radicals', lim: 'Limits' };
   var state;
 
   function pickSet(avoid) {
@@ -83,19 +120,19 @@
   }
   function fresh(avoidSet) {
     var s = { name: '', elapsed: 0, lives: LIVES_MAX, over: false, lset: pickSet(avoidSet), streak: 0, best: 0, tab: 'mult',
-      sec: { mult: { items: [], cur: 0, start: 0 }, frac: { items: [], cur: 0, start: 0 }, lim: { items: [], cur: 0, start: 0 } } };
-    for (var i = 0; i < ROUND; i++) { s.sec.mult.items.push(genMult()); s.sec.frac.items.push(genFrac()); s.sec.lim.items.push(limItem(s.lset, i)); }
+      sec: { mult: { items: batch(genMult, ROUND), cur: 0, start: 0 }, frac: { items: batch(genFrac, ROUND), cur: 0, start: 0 }, rad: { items: batch(genRad, ROUND), cur: 0, start: 0 }, lim: { items: [], cur: 0, start: 0 } } };
+    for (var i = 0; i < ROUND; i++) s.sec.lim.items.push(limItem(s.lset, i));
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } }
   function load() {
-    try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.sec && s.sec.lim && s.sec.lim.items.length === ROUND) return s; } } catch (e) { /* ignore */ }
+    try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.sec && s.sec.lim && s.sec.lim.items.length === ROUND) { if (!s.sec.rad) s.sec.rad = { items: batch(genRad, ROUND), cur: 0, start: 0 }; return s; } } } catch (e) { /* ignore */ }
     return fresh();
   }
 
   function points(it) { return it.done && !it.skipped && it.attempts && it.attempts.length ? 1 / it.attempts.length : 0; }
   function secScore(k) { return state.sec[k].items.reduce(function (a, it) { return a + points(it); }, 0); }
-  function totalScore() { return secScore('mult') + secScore('frac') + secScore('lim'); }
+  function totalScore() { return secScore('mult') + secScore('frac') + secScore('rad') + secScore('lim'); }
   function fmtTime(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
   function stamp(ms, withDate) {
     var o = { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZoneName: 'short' };
@@ -192,6 +229,8 @@
     html += '<div class="qtype">' + (it.type ? it.type + ' • ' : '') + 'Q' + (state.tab === 'lim' ? it.id : sec.cur - sec.start + 1) + '</div>';
     html += '<div class="qbox" id="qbox">' + it.html + '</div>';
     if (state.tab === 'lim') html += '<p class="help">Type a number, a fraction like <code>3/4</code>, <code>INF</code>, <code>-INF</code>, or <code>DNE</code>. Reduce fractions.</p>';
+    else if (state.tab === 'rad') html += '<p class="help">Simplify all the way, like <code>√8 = 2√2</code>. A negative under the root gives <code>i</code>: <code>√(−9) = 3i</code>. Type <code>sqrt</code> or use the buttons.</p>' +
+      (it.done ? '' : '<div class="keys"><button type="button" class="key" data-ins="√">√</button><button type="button" class="key" data-ins="i">i</button></div>');
     else if (state.tab === 'frac') html += '<p class="help">Answer as a <b>reduced improper fraction</b> like <code>7/4</code> or <code>-5/3</code> (whole numbers are just <code>2</code>).</p>';
 
     var prev = (it.attempts || []);
@@ -212,6 +251,9 @@
     var form = $('form');
     form.onsubmit = function (e) { e.preventDefault(); submit(); };
     if (!it.done) { form.querySelector('input').focus(); $('skip').onclick = giveUp; }
+    stage.querySelectorAll('[data-ins]').forEach(function (b) {
+      b.onclick = function () { var inp = form.querySelector('input'); if (!inp || inp.disabled) return; inp.setRangeText(b.getAttribute('data-ins'), inp.selectionStart, inp.selectionEnd, 'end'); inp.focus(); };
+    });
     var nx = $('next'); if (nx) nx.onclick = function () { advance(); };
     stage.querySelectorAll('[data-goto]').forEach(function (b) { b.onclick = function () { sec.cur = +b.getAttribute('data-goto'); save(); render(); }; });
   }
@@ -229,7 +271,7 @@
   function newRound() {
     var sec = state.sec[state.tab];
     sec.start = sec.items.length;
-    for (var i = 0; i < ROUND; i++) sec.items.push(state.tab === 'mult' ? genMult() : genFrac());
+    batch(GEN[state.tab], ROUND).forEach(function (q) { sec.items.push(q); });
     sec.cur = sec.start; save(); render();
   }
 
@@ -248,7 +290,7 @@
     var vals = inputs.map(function (i) { return i.value.trim(); });
     if (vals.some(function (v) { return v === ''; })) { $('msg').textContent = 'Fill in every box first.'; return; }
     var hints = [], allOk = true;
-    it.labels.forEach(function (_, i) { var r = check(vals[i], it.answers[i]); if (!r.ok) { allOk = false; if (r.hint) hints.push(r.hint); } });
+    it.labels.forEach(function (_, i) { var r = (it.kind === 'rad' ? checkRad : check)(vals[i], it.answers[i]); if (!r.ok) { allOk = false; if (r.hint) hints.push(r.hint); } });
     it.attempts = it.attempts || [];
     it.attempts.push({ val: vals, ok: allOk, sec: it.time || 0, at: Date.now() });
     if (allOk) {
@@ -366,5 +408,5 @@
   if (state.over) gameOver();
 
   // expose for dev testing in the console / node
-  window.MathHero = { check: check, parse: parse, genFrac: genFrac, genMult: genMult, LIMIT_SETS: SETS, gcd: gcd };
+  window.MathHero = { check: check, parse: parse, genFrac: genFrac, genMult: genMult, genRad: genRad, checkRad: checkRad, parseRad: parseRad, LIMIT_SETS: SETS, gcd: gcd };
 })();
