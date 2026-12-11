@@ -283,12 +283,14 @@
     var box = $('qbox'); if (box) { box.classList.remove('shake', 'pow'); void box.offsetWidth; box.classList.add(cls === 'bad' ? 'shake' : 'pow'); }
   }
 
+  function say(t) { var m = $('msg'); if (m) m.textContent = t; }
+
   function submit() {
     var sec = state.sec[state.tab], it = sec.items[sec.cur];
     if (it.done) return;
     var inputs = Array.prototype.slice.call($('form').querySelectorAll('input'));
     var vals = inputs.map(function (i) { return i.value.trim(); });
-    if (vals.some(function (v) { return v === ''; })) { $('msg').textContent = 'Fill in every box first.'; return; }
+    if (vals.some(function (v) { return v === ''; })) { say('Fill in every box first.'); return; }
     var hints = [], allOk = true;
     it.labels.forEach(function (_, i) { var r = (it.kind === 'rad' ? checkRad : check)(vals[i], it.answers[i]); if (!r.ok) { allOk = false; if (r.hint) hints.push(r.hint); } });
     it.attempts = it.attempts || [];
@@ -302,7 +304,7 @@
       playAnim('aHero', 'atk', 900);
       setTimeout(function () { playAnim('slash', 'go', 350); $('aEnemy').classList.add('ko'); $('eHp').style.width = '0%'; }, 430);
       var n = it.attempts.length;
-      $('msg').textContent = n === 1 ? 'First try! Full point.' : 'Got it on try ' + n + ' — worth 1/' + n + ' point.';
+      say(n === 1 ? 'First try! Full point.' : 'Got it on try ' + n + ' — worth 1/' + n + ' point.');
     } else {
       state.streak = 0; state.lives--;
       var lost = state.lives <= 0;
@@ -310,7 +312,7 @@
       save(); render(); burst('OOF!', 'bad');
       playAnim('aEnemy', 'atk', 900);
       setTimeout(function () { playAnim('slash', 'go', 350); playAnim('aHero', 'hit', 600); }, 430);
-      $('msg').textContent = hints.length ? hints.join(' ') : 'Not quite — try again!';
+      say(hints.length ? hints.join(' ') : 'Not quite — try again!');
       if (lost) setTimeout(gameOver, 1000);
     }
   }
@@ -319,7 +321,7 @@
     var sec = state.sec[state.tab], it = sec.items[sec.cur];
     it.done = true; it.skipped = true; state.streak = 0;
     save(); render();
-    $('msg').textContent = 'Answer: ' + it.answers.join(' | ') + '. No points — shake it off, hero!';
+    say('Answer: ' + it.answers.join(' | ') + '. No points — shake it off, hero!');
   }
 
   function gameOver() {
