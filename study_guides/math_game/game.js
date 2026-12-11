@@ -68,11 +68,12 @@
 
   /* ---------- radicals: simplify sqrt(n), incl. negatives (i) ---------- */
   var SQFREE = [2, 3, 5, 6, 7, 10, 11];
+  var MAX_RAD = 144;   // radicand never exceeds 12^2
   function fmtRad(a, im, b) { return (a > 1 || (b === 1 && !im) ? String(a) : '') + (im ? 'i' : '') + (b > 1 ? '\u221A' + b : ''); }
   function genRad() {
     var neg = Math.random() < 0.4, a, b;
     if (Math.random() < 0.2) { b = 1; a = neg ? rnd(1, 12) : rnd(2, 12); }   // perfect squares: 4, 5i, i ...
-    else { b = SQFREE[rnd(0, SQFREE.length - 1)]; a = rnd(2, 8); }          // 2\u221A2, 3i\u221A5 ...
+    else { b = SQFREE[rnd(0, SQFREE.length - 1)]; a = rnd(2, Math.floor(Math.sqrt(MAX_RAD / b))); }   // 2\u221A2, 3i\u221A5 ... (radicand <= 144)
     var n = a * a * b;
     return { kind: 'rad', html: '<div class="big">' + S((neg ? '\u2212' : '') + n) + '<span class="op">=</span>?</div>',
       text: '\u221A(' + (neg ? '-' : '') + n + ')', labels: ['Answer'], answers: [fmtRad(a, neg, b)] };
